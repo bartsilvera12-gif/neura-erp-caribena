@@ -23,6 +23,9 @@ import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session"
  */
 
 export interface DatosReceptor {
+  /** Con qué se identifica el receptor: RUC (contribuyente) o cédula (persona sin RUC). */
+  tipoDoc: "ruc" | "cedula";
+  /** Número del documento: el RUC o la cédula, según `tipoDoc`. */
   ruc: string;
   razonSocial: string;
   /** A dónde se le manda la factura. Opcional: no todos lo dan. */
@@ -34,6 +37,7 @@ export interface DatosReceptor {
 }
 
 export const RECEPTOR_VACIO: DatosReceptor = {
+  tipoDoc: "ruc",
   ruc: "",
   razonSocial: "",
   email: "",
@@ -43,7 +47,14 @@ export const RECEPTOR_VACIO: DatosReceptor = {
 
 /** Qué falta para poder emitir. null = está listo. */
 export function validarReceptor(d: DatosReceptor): string | null {
-  if (!d.ruc.trim()) return "Ingresá el RUC del cliente.";
+  if (!d.ruc.trim()) {
+    return d.tipoDoc === "cedula"
+      ? "Ingresá la cédula de identidad del cliente."
+      : "Ingresá el RUC del cliente.";
+  }
+  if (d.tipoDoc === "cedula" && !/^[0-9.\-\s]{4,15}$/.test(d.ruc.trim())) {
+    return "La cédula tiene que ser solo números.";
+  }
   if (!d.razonSocial.trim()) return "Ingresá la razón social del cliente.";
   // El correo es opcional, pero uno mal escrito es peor que ninguno: la factura
   // se daría por enviada a una dirección que no existe.
@@ -58,8 +69,9 @@ export function validarReceptor(d: DatosReceptor): string | null {
 export function receptorAPayload(d: DatosReceptor): Record<string, string | boolean> {
   const base: Record<string, string | boolean> = {
     razon_social: d.razonSocial.trim(),
-    ruc: d.ruc.trim(),
   };
+  if (d.tipoDoc === "cedula") base.documento = d.ruc.trim();
+  else base.ruc = d.ruc.trim();
   if (d.email.trim()) base.email = d.email.trim();
   // Un cliente ya cargado se referencia; uno nuevo se guarda si lo pidieron.
   if (d.clienteId) base.cliente_id = d.clienteId;
@@ -152,8 +164,10 @@ export default function ReceptorFactura({
   }, []);
 
   function elegir(c: ClienteHit) {
+    const usaRuc = !!c.ruc?.trim();
     onChange({
-      ruc: c.ruc ?? "",
+      tipoDoc: usaRuc ? "ruc" : "cedula",
+      ruc: usaRuc ? c.ruc ?? "" : c.documento ?? "",
       razonSocial: c.razon_social,
       email: c.email ?? "",
       clienteId: c.id,
@@ -207,7 +221,11 @@ export default function ReceptorFactura({
                   >
                     <span className="font-medium text-slate-800">{c.razon_social}</span>
                     <span className="text-xs text-slate-500">
-                      {c.ruc ? `RUC ${c.ruc}` : "Sin RUC — no se le puede facturar"}
+                      {c.ruc
+                        ? `RUC ${c.ruc}`
+                        : c.documento
+                          ? `C.I. ${c.documento}`
+                          : "Sin RUC ni cédula — no se le puede facturar"}
                     </span>
                   </button>
                 </li>
@@ -228,13 +246,23 @@ export default function ReceptorFactura({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
-          <label className={labelCls}>RUC</label>
+          <label className={labelCls}>Tipo de documento</label>
+          <select
+            disabled={disabled || !!valor.clienteId}
+            value={valor.tipoDoc}
+            onChange={(e) => set({ tipoDoc: e.target.value as "ruc" | "cedula" })}
+            className={`${inputCls} mb-3`}
+          >
+            <option value="ruc">RUC</option>
+            <option value="cedula">Cédula de identidad</option>
+          </select>
+          <label className={labelCls}>{valor.tipoDoc === "cedula" ? "Cédula de identidad" : "RUC"}</label>
           <input
             autoFocus={autoFocus}
             disabled={disabled || !!valor.clienteId}
             value={valor.ruc}
             onChange={(e) => set({ ruc: e.target.value })}
-            placeholder="Ej: 80012345-6"
+            placeholder={valor.tipoDoc === "cedula" ? "Ej: 1234567" : "Ej: 80012345-6"}
             maxLength={20}
             className={inputCls}
           />
@@ -286,8 +314,8 @@ export default function ReceptorFactura({
 
       {!valor.clienteId && (
         <p className="text-xs text-slate-400">
-          El RUC tiene que estar inscripto en Marangatú: el SET rechaza el documento si no
-          figura en el padrón. Si el cliente no tiene RUC, cobrale con ticket.
+          Si es RUC, tiene que estar inscripto en Marangatú: el SET rechaza el documento si no
+          figura en el padrón. Si el cliente no tiene RUC, elegí Cédula de identidad.
         </p>
       )}
     </div>

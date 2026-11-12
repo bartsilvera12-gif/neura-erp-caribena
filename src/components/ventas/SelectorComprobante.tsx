@@ -41,7 +41,7 @@ export interface SelectorComprobanteProps {
 const OPCIONES = [
   { v: "ticket" as const, label: "Ticket", nota: "Sin datos del cliente" },
   { v: "factura_sin_nombre" as const, label: "Factura sin nombre", nota: "Sin pedir RUC" },
-  { v: "factura" as const, label: "Factura", nota: "Necesita RUC" },
+  { v: "factura" as const, label: "Factura", nota: "Con RUC o cédula" },
 ];
 
 /** true si el comprobante elegido es alguna de las dos facturas. */

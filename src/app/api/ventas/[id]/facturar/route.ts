@@ -27,6 +27,7 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
       typeof v === "string" && v.trim() !== "" ? v.trim().slice(0, 250) : null;
 
     const ruc = texto(body.ruc);
+    const documento = ruc ? null : texto(body.documento);
     const razonSocial = texto(body.razon_social);
     const email = texto(body.email);
     // Factura "Sin Nombre" (receptor innominado): se factura igual aunque el
@@ -36,9 +37,9 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
     // El local factura siempre a nombre de un contribuyente: sin RUC no hay
     // factura, hay ticket. La regla se valida acá y no sólo en la pantalla
     // porque la pantalla se puede saltear. No aplica al modo "sin nombre".
-    if (!sinNombre && !ruc) {
+    if (!sinNombre && !ruc && !documento) {
       return NextResponse.json(
-        errorResponse("Para facturar hace falta el RUC del cliente."),
+        errorResponse("Para facturar hace falta el RUC o la cédula del cliente."),
         { status: 400 }
       );
     }
@@ -53,6 +54,7 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
       ventaId: id,
       razonSocial: sinNombre ? null : razonSocial,
       ruc: sinNombre ? null : ruc,
+      documento: sinNombre ? null : documento,
       email,
       clienteId: sinNombre ? null : texto(body.cliente_id),
       guardarCliente: !sinNombre && body.guardar_cliente === true,
