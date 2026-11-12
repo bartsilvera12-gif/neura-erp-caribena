@@ -246,8 +246,9 @@ export default function ReceptorFactura({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
-          <label className={labelCls}>Tipo de documento</label>
+          <label htmlFor="receptor-tipo-doc" className={labelCls}>Tipo de documento</label>
           <select
+            id="receptor-tipo-doc"
             disabled={disabled || !!valor.clienteId}
             value={valor.tipoDoc}
             onChange={(e) => set({ tipoDoc: e.target.value as "ruc" | "cedula" })}
@@ -256,8 +257,9 @@ export default function ReceptorFactura({
             <option value="ruc">RUC</option>
             <option value="cedula">Cédula de identidad</option>
           </select>
-          <label className={labelCls}>{valor.tipoDoc === "cedula" ? "Cédula de identidad" : "RUC"}</label>
+          <label htmlFor="receptor-numero-doc" className={labelCls}>{valor.tipoDoc === "cedula" ? "Cédula de identidad" : "RUC"}</label>
           <input
+            id="receptor-numero-doc"
             autoFocus={autoFocus}
             disabled={disabled || !!valor.clienteId}
             value={valor.ruc}
