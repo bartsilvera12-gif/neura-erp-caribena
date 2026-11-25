@@ -541,7 +541,7 @@ export async function GET(request: NextRequest, ctxParams: { params: Promise<{ i
   .actions a { margin-left: 12px; font-size: 13px; color: #444; }
   @media print {
     body { background: #fff; padding: 0; color: #000; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .paper { width: ${widthMm}mm; box-shadow: none; padding: 2mm; margin: 0; }
+    .paper { width: ${widthMm}mm; box-shadow: none; padding: 2mm ${(widthMm - (widthMm === 58 ? 48 : 72)) / 2}mm; margin: 0; }
     .actions { display: none; }
     @page { margin: 0; size: ${widthMm}mm auto; }
   }

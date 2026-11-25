@@ -95,9 +95,9 @@ export async function buildKudeTicketHtml(input: {
   .c{text-align:center}
   .b{font-weight:700}
   .emis{text-align:center;margin-bottom:1mm}
-  /* Al imprimir el margen es de 2mm por lado: en 80mm quedan 76mm utiles,
-     asi que 62mm de logo deja aire a los costados sin desperdiciar el ancho. */
-  .emis .logo{max-width:${widthMm === 58 ? 46 : 62}mm;max-height:${widthMm === 58 ? 24 : 32}mm;width:auto;height:auto;object-fit:contain;display:inline-block;margin:0 auto 2mm}
+  /* Al imprimir el contenido se limita a 72mm (80mm) o 48mm (58mm): es lo que
+     las termicas realmente imprimen; con mas ancho se corta la numeracion. */
+  .emis .logo{max-width:${widthMm === 58 ? 44 : 60}mm;max-height:${widthMm === 58 ? 24 : 32}mm;width:auto;height:auto;object-fit:contain;display:inline-block;margin:0 auto 2mm}
   .emis .nom{font-weight:700;font-size:${fontPx + 1}px}
   .tit{text-align:center;font-weight:700;font-size:${fontPx + 1}px;letter-spacing:.03em;margin:1mm 0}
   .small{font-size:${fontPx - 1}px}
@@ -109,13 +109,13 @@ export async function buildKudeTicketHtml(input: {
   tr.sub td{color:#333;font-size:${fontPx - 1}px;padding-bottom:1mm}
   .tot .row{font-size:${fontPx}px}
   .total{display:flex;justify-content:space-between;font-weight:700;font-size:${fontPx + 3}px;border-top:1px solid #000;margin-top:1mm;padding-top:1mm}
-  .cdc{word-break:break-all;font-size:${fontPx - 2}px;text-align:center;margin-top:1mm}
+  .cdc{overflow-wrap:anywhere;font-size:${fontPx - 2}px;text-align:center;margin-top:1mm}
   .qr{text-align:center;margin:2mm 0}
   .qr img{width:${widthMm === 58 ? 34 : 42}mm;height:${widthMm === 58 ? 34 : 42}mm}
   .leg{font-size:${fontPx - 2}px;text-align:center;margin-top:1mm}
   .actions{max-width:${widthMm}mm;margin:8mm auto 0;text-align:center}
   .actions button{padding:8px 16px;font-size:13px;cursor:pointer;border:1px solid #333;background:#fff;border-radius:6px}
-  @media print{body{background:#fff;padding:0}.paper{width:${widthMm}mm;box-shadow:none;padding:2mm;margin:0}.actions{display:none}@page{margin:0;size:${widthMm}mm auto}}
+  @media print{body{background:#fff;padding:0}.paper{width:${widthMm}mm;box-shadow:none;padding:2mm ${(widthMm - (widthMm === 58 ? 48 : 72)) / 2}mm;margin:0}.actions{display:none}@page{margin:0;size:${widthMm}mm auto}}
 </style></head><body>
   <div class="paper">
     <div class="emis">
@@ -151,7 +151,7 @@ export async function buildKudeTicketHtml(input: {
     <div class="total"><span>TOTAL</span><span>${gs(to.dTotGralOpe, moneda)}</span></div>
     <hr>
     <div class="small c">CDC</div>
-    <div class="cdc">${esc(parsed.cdc)}</div>
+    <div class="cdc">${esc(String(parsed.cdc).replace(/(\d{4})(?=\d)/g, "$1 "))}</div>
     ${dProtAut ? `<div class="small c">N° Autorización (dProtAut): ${esc(dProtAut)}</div>` : ""}
     <div class="qr"><img src="${qrDataUri}" alt="QR e-kuatia" /></div>
     <div class="leg">Consulte la validez de este documento en<br>https://ekuatia.set.gov.py</div>
