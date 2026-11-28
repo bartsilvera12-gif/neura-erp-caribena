@@ -20,7 +20,7 @@
  */
 import { getChatPostgresPool, quoteSchemaTable } from "@/lib/supabase/chat-pg-pool";
 import { assertAllowedChatDataSchema } from "@/lib/supabase/chat-data-schema";
-import { sqlDiaLocal, sqlDesdeDiaLocal, sqlHastaDiaLocal } from "@/lib/fechas/zona-paraguay";
+import { sqlDiaLocal, sqlDesdeDiaLocal, sqlHastaDiaLocal, OFFSET_PARAGUAY } from "@/lib/fechas/zona-paraguay";
 import type { Pool } from "pg";
 
 function pool(): Pool {
@@ -84,6 +84,10 @@ export interface ReporteVentasFiltro {
   desde: string | null;
   /** "YYYY-MM-DD". Inclusive: se compara contra el día completo. */
   hasta: string | null;
+  /** "HH:MM" opcional: hora local de Paraguay desde la que se cuenta el día `desde`. */
+  horaDesde?: string | null;
+  /** "HH:MM" opcional: hora local hasta la que se cuenta el día `hasta` (inclusive). */
+  horaHasta?: string | null;
   modalidad: ModalidadVenta | null;
   /** Si es false, las ventas anuladas quedan fuera de todos los agregados. */
   incluirAnuladas: boolean;
@@ -175,13 +179,29 @@ export async function reporteVentas(
 
   const cond = [`ve.empresa_id = $1::uuid`];
   const vals: unknown[] = [empresaId];
+  const atTz = `AT TIME ZONE INTERVAL '${OFFSET_PARAGUAY}'`;
   if (f.desde) {
     vals.push(f.desde);
-    cond.push(sqlDesdeDiaLocal("ve.fecha", `$${vals.length}`));
+    const pd = `$${vals.length}`;
+    if (f.horaDesde) {
+      vals.push(f.horaDesde);
+      cond.push(`ve.fecha >= ((${pd}::date + $${vals.length}::time) ${atTz})`);
+    } else {
+      cond.push(sqlDesdeDiaLocal("ve.fecha", pd));
+    }
   }
   if (f.hasta) {
     vals.push(f.hasta);
-    cond.push(sqlHastaDiaLocal("ve.fecha", `$${vals.length}`));
+    const ph = `$${vals.length}`;
+    if (f.horaHasta) {
+      // La hora "hasta" incluye ese minuto completo (23:00 → hasta 23:00:59).
+      vals.push(f.horaHasta);
+      cond.push(
+        `ve.fecha < (((${ph}::date + $${vals.length}::time) + interval '1 minute') ${atTz})`
+      );
+    } else {
+      cond.push(sqlHastaDiaLocal("ve.fecha", ph));
+    }
   }
   if (!f.incluirAnuladas) cond.push(`ve.estado <> 'anulada'`);
   if (f.modalidad) {
@@ -251,7 +271,7 @@ export async function reporteVentas(
           ${where}
           GROUP BY 1
           ORDER BY SUM(vi.total_linea) DESC
-          LIMIT 50`,
+          LIMIT 1000`,
         vals
       ),
       p.query<{

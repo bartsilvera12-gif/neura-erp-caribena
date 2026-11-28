@@ -108,6 +108,8 @@ function Kpi({ etiqueta, valor, nota, destacado }: {
 export default function ReporteVentasPage() {
   const [desde, setDesde] = useState(inicioDeMes);
   const [hasta, setHasta] = useState(hoy);
+  const [horaDesde, setHoraDesde] = useState("");
+  const [horaHasta, setHoraHasta] = useState("");
   const [modalidad, setModalidad] = useState<"" | Modalidad>("");
   const [incluirAnuladas, setIncluirAnuladas] = useState(false);
   const [data, setData] = useState<Reporte | null>(null);
@@ -121,6 +123,8 @@ export default function ReporteVentasPage() {
       const qs = new URLSearchParams();
       if (desde) qs.set("desde", desde);
       if (hasta) qs.set("hasta", hasta);
+      if (horaDesde) qs.set("hora_desde", horaDesde);
+      if (horaHasta) qs.set("hora_hasta", horaHasta);
       if (modalidad) qs.set("modalidad", modalidad);
       if (incluirAnuladas) qs.set("anuladas", "1");
       const res = await fetchWithSupabaseSession(`/api/reportes/ventas?${qs}`, { cache: "no-store" });
@@ -136,9 +140,42 @@ export default function ReporteVentasPage() {
     } finally {
       setCargando(false);
     }
-  }, [desde, hasta, modalidad, incluirAnuladas]);
+  }, [desde, hasta, horaDesde, horaHasta, modalidad, incluirAnuladas]);
 
   useEffect(() => { void cargar(); }, [cargar]);
+
+  const totalArticulos = useMemo(
+    () => (data?.por_producto ?? []).reduce(
+      (a, p) => ({ cantidad: a.cantidad + p.cantidad, total: a.total + p.total }),
+      { cantidad: 0, total: 0 }
+    ),
+    [data]
+  );
+
+  /** Descarga en Excel (.xlsx) los artículos vendidos con los mismos filtros. */
+  async function exportarExcel() {
+    try {
+      const qs = new URLSearchParams();
+      if (desde) qs.set("desde", desde);
+      if (hasta) qs.set("hasta", hasta);
+      if (horaDesde) qs.set("hora_desde", horaDesde);
+      if (horaHasta) qs.set("hora_hasta", horaHasta);
+      if (modalidad) qs.set("modalidad", modalidad);
+      if (incluirAnuladas) qs.set("anuladas", "1");
+      qs.set("formato", "xlsx");
+      const res = await fetchWithSupabaseSession(`/api/reportes/ventas?${qs}`, { cache: "no-store" });
+      if (!res.ok) throw new Error("No se pudo generar el Excel.");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `articulos_vendidos_${desde}${horaDesde ? "_" + horaDesde.replace(":", "") : ""}_${hasta}${horaHasta ? "_" + horaHasta.replace(":", "") : ""}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo generar el Excel.");
+    }
+  }
 
   /** Rollup de las modalidades a los tres destinos que le importan al local. */
   const porGrupo = useMemo(() => {
@@ -199,6 +236,10 @@ export default function ReporteVentasPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={exportarExcel} disabled={!data} className={btnSecundario}>
+            <Download className="h-4 w-4" aria-hidden />
+            Exportar artículos a Excel
+          </button>
           <button type="button" onClick={exportarCsv} disabled={!data} className={btnSecundario}>
             <Download className="h-4 w-4" aria-hidden />
             Exportar CSV
@@ -226,6 +267,16 @@ export default function ReporteVentasPage() {
               onChange={(e) => setHasta(e.target.value)} className={input} />
           </div>
           <div>
+            <label className={label}>Hora desde</label>
+            <input type="time" value={horaDesde} aria-label="Hora desde"
+              onChange={(e) => setHoraDesde(e.target.value)} className={input} />
+          </div>
+          <div>
+            <label className={label}>Hora hasta</label>
+            <input type="time" value={horaHasta} aria-label="Hora hasta"
+              onChange={(e) => setHoraHasta(e.target.value)} className={input} />
+          </div>
+          <div>
             <label className={label}>Modalidad</label>
             <SelectField value={modalidad} onChange={(e) => setModalidad(e.target.value as "" | Modalidad)}>
               <option value="">Todas las modalidades</option>
@@ -248,6 +299,7 @@ export default function ReporteVentasPage() {
               type="button"
               onClick={() => {
                 setDesde(inicioDeMes()); setHasta(hoy());
+                setHoraDesde(""); setHoraHasta("");
                 setModalidad(""); setIncluirAnuladas(false);
               }}
               className={btnSecundario}
@@ -401,7 +453,7 @@ export default function ReporteVentasPage() {
             {/* Más vendidos */}
             <div className={card}>
               <div className={cardHead}>
-                <h2 className="text-base font-semibold text-slate-800">Más vendidos</h2>
+                <h2 className="text-base font-semibold text-slate-800">Artículos vendidos</h2>
               </div>
               <div className="overflow-x-auto">
                 <table className={tabla}>
@@ -409,22 +461,38 @@ export default function ReporteVentasPage() {
                     <tr className={thRow}>
                       <th className={th}>Producto</th>
                       <th className={`${th} text-right`}>Cantidad</th>
+                      <th className={`${th} text-right`}>Precio unit.</th>
                       <th className={`${th} text-right`}>Total</th>
                     </tr>
                   </thead>
                   <tbody className={tbody}>
                     {data.por_producto.length === 0 ? (
-                      <tr><td colSpan={3} className={celdaVacia}>Sin ventas en el período.</td></tr>
+                      <tr><td colSpan={4} className={celdaVacia}>Sin ventas en el período.</td></tr>
                     ) : (
-                      data.por_producto.map((p) => (
-                        <tr key={p.producto} className={tr}>
-                          <td className={tdFuerte}>{p.producto}</td>
-                          <td className="px-5 py-3.5 text-right tabular-nums text-slate-600">{p.cantidad}</td>
+                      <>
+                        {data.por_producto.map((p) => (
+                          <tr key={p.producto} className={tr}>
+                            <td className={tdFuerte}>{p.producto}</td>
+                            <td className="px-5 py-3.5 text-right tabular-nums text-slate-600">{p.cantidad}</td>
+                            <td className="px-5 py-3.5 text-right tabular-nums text-slate-600">
+                              {formatGs(p.cantidad > 0 ? p.total / p.cantidad : 0)}
+                            </td>
+                            <td className="px-5 py-3.5 text-right font-semibold tabular-nums text-slate-800">
+                              {formatGs(p.total)}
+                            </td>
+                          </tr>
+                        ))}
+                        <tr className={tr}>
+                          <td className={tdFuerte}>Total general</td>
                           <td className="px-5 py-3.5 text-right font-semibold tabular-nums text-slate-800">
-                            {formatGs(p.total)}
+                            {totalArticulos.cantidad}
+                          </td>
+                          <td className="px-5 py-3.5" />
+                          <td className="px-5 py-3.5 text-right font-bold tabular-nums text-slate-900">
+                            {formatGs(totalArticulos.total)}
                           </td>
                         </tr>
-                      ))
+                      </>
                     )}
                   </tbody>
                 </table>
