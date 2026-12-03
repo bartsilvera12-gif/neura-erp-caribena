@@ -356,6 +356,11 @@ export function construirPatchActualizacionCliente(datos: ActualizarClienteInput
     patch.nombre = datos.nombre_contacto ?? null;
     patch.nombre_contacto = datos.nombre_contacto ?? null;
   }
+  // Al cambiar el nombre o la razón social se limpia `nombre_facturacion` (que no se edita en
+  // ninguna pantalla) para que la factura electrónica use el nombre actualizado.
+  if (datos.empresa !== undefined || datos.nombre_contacto !== undefined) {
+    patch.nombre_facturacion = null;
+  }
   if (datos.ruc !== undefined) patch.ruc = datos.ruc ?? null;
   if (datos.documento !== undefined) patch.documento = datos.documento ?? null;
   if (datos.telefono !== undefined) patch.telefono = datos.telefono ?? null;
