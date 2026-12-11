@@ -34,6 +34,17 @@ type Resumen = {
  * etapa del Job es más precisa (sabemos qué está haciendo el worker en este
  * momento, no solo el estado persistido tras cada etapa).
  */
+/** Factura de caja ya firmada cuyo envío a la SET quedó para el final del día. */
+function envioDiferido(job: SifenJobDTO | null | undefined, estadoSifen: string | null): boolean {
+  return (
+    !!job &&
+    job.estado === "pendiente" &&
+    String(estadoSifen ?? "") === "firmado" &&
+    !!job.proximo_reintento_at &&
+    Date.parse(job.proximo_reintento_at) > Date.now()
+  );
+}
+
 function etiquetaProgresoJob(job: SifenJobDTO | null, estadoSifen: string | null): string | null {
   // Si el documento ya llegó a un estado definitivo, no se muestra progreso:
   // manda el documento, no el trabajo que lo produjo. El trabajo tarda un
@@ -44,6 +55,7 @@ function etiquetaProgresoJob(job: SifenJobDTO | null, estadoSifen: string | null
   if (stDoc === "aprobado" || stDoc === "rechazado" || stDoc === "cancelado") return null;
 
   if (job) {
+    if (envioDiferido(job, estadoSifen)) return "Firmada · se envía a la SET a la noche";
     if (job.estado === "pendiente") return "En cola…";
     if (job.estado === "procesando") {
       switch (job.etapa) {
@@ -828,7 +840,7 @@ export function FacturaElectronicaPanel({
     const deTerminal = st === "aprobado" || st === "cancelado" || st === "rechazado";
     const jobTerminal =
       jobSt === "aprobado" || jobSt === "rechazado" || jobSt === "error" || jobSt === null;
-    if (deTerminal) {
+    if (deTerminal || envioDiferido(resumen.sifen_job, st)) {
       pollingStartedAtRef.current = null;
       setPollingCortadoPorTimeout(false);
       return;
@@ -888,7 +900,13 @@ export function FacturaElectronicaPanel({
   //     visible justo abajo del badge Aprobado.
   const kudeAutoOpenedRef = useRef(false);
   useEffect(() => {
-    if (estado !== "aprobado") return;
+    // Al venir de la caja (?auto=1) se imprime apenas la factura queda
+    // firmada; el envío a la SET va al final del día. Fuera de la caja, como
+    // antes, solo al aprobar.
+    const imprimible = autoFlag
+      ? ["firmado", "enviado", "en_proceso", "aprobado"].includes(String(estado ?? ""))
+      : estado === "aprobado";
+    if (!imprimible) return;
     if (kudeAutoOpenedRef.current) return;
     kudeAutoOpenedRef.current = true;
     try {
@@ -896,7 +914,7 @@ export function FacturaElectronicaPanel({
     } catch {
       /* popup bloqueado — el botón "Imprimir KUDE" cubre este caso */
     }
-  }, [estado, facturaId]);
+  }, [autoFlag, estado, facturaId]);
 
   // El envío por correo sólo existe con el DE aprobado, así que el estado se
   // consulta recién ahí.
@@ -948,7 +966,7 @@ export function FacturaElectronicaPanel({
   const jobActivo =
     resumen?.sifen_job != null &&
     (resumen.sifen_job.estado === "pendiente" || resumen.sifen_job.estado === "procesando");
-  const busy = action !== null || jobActivo;
+  const busy = action !== null || (jobActivo && !envioDiferido(resumen?.sifen_job, estado));
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-5 sm:p-6 w-full min-w-0">
@@ -982,6 +1000,7 @@ export function FacturaElectronicaPanel({
               )}
               {pollingCortadoPorTimeout &&
               resumen.sifen_job &&
+              !envioDiferido(resumen.sifen_job, estado) &&
               (resumen.sifen_job.estado === "pendiente" ||
                 resumen.sifen_job.estado === "procesando") ? (
                 <div className="rounded-lg text-sm px-3 py-2 bg-amber-50 border border-amber-200 text-amber-900 space-y-1">
